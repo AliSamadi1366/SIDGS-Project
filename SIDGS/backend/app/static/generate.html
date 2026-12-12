@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<!-- GeneratePage (SDS 5.2.1). OWNER: Seher Gurel Mousselli -->
+<html lang="en"><head><meta charset="utf-8"><title>SIDGS - Generate</title>
+<link rel="stylesheet" href="/static/style.css"><script src="/static/common.js"></script></head>
+<body><main>
+  <h1>Generate images</h1>
+  <div class="card"><h2>Event</h2><div id="event">Select an event on the <a href="/static/events.html">Events</a> screen.</div></div>
+  <div class="card">
+    <h2>Context (used by Groups B and C)</h2>
+    <div id="context-fields"></div>
+    <button onclick="generateContext()">Generate context</button>
+    <button onclick="saveContext()">Save my changes</button>
+    <span id="context-msg"></span>
+  </div>
+  <div class="card">
+    <h2>Create an image</h2>
+    <label><input type="radio" name="group" value="A" checked> Group A</label>
+    <label><input type="radio" name="group" value="B"> Group B</label>
+    <label><input type="radio" name="group" value="C"> Group C</label>
+    <button onclick="submitRequest()">Submit</button> <span id="submit-msg"></span>
+  </div>
+  <div class="card"><h2>Requests</h2><div id="requests"></div></div>
+<script>
+const FIELDS = ["weather", "season", "landmarks", "environment", "lighting"];
+const eventId = new URLSearchParams(location.search).get("event");
+
+async function showEvent() {
+  if (!eventId) return;
+  try {
+    const e = await api(`/api/events/${encodeURIComponent(eventId)}`);
+    show("event", `<b>${esc(e.event_id)}</b> (${esc(e.category)}): ${esc(e.description)}<br>
+      ${esc(e.location)} - ${e.date} ${e.time}`);
+    fillContext(e.context || {});
+  } catch (error) { showError("event", error); }
+}
+
+function fillContext(context) {
+  show("context-fields", FIELDS.map(f =>
+    `<p><label>${f}</label><input id="ctx-${f}" size="50" value="${esc(context[f] || "")}"></p>`).join(""));
+}
+
+async function generateContext() {
+  try { fillContext(await api(`/api/events/${encodeURIComponent(eventId)}/context/generate`, {method: "POST"}));
+        show("context-msg", '<span class="ok">Context generated. Check it and save your changes.</span>'); }
+  catch (error) { showError("context-msg", error); }
+}
+
+async function saveContext() {
+  const body = Object.fromEntries(FIELDS.map(f => [f, document.getElementById(`ctx-${f}`).value]));
+  try { await api(`/api/events/${encodeURIComponent(eventId)}/context`,
+          {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+        show("context-msg", '<span class="ok">Saved.</span>'); }
+  catch (error) { showError("context-msg", error); }
+}
+
+async function submitRequest() {
+  const group = document.querySelector("input[name=group]:checked").value;
+  try { await api("/api/generate", {method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({event_id: eventId, group})});
+        show("submit-msg", `<span class="ok">Group ${group} request started.</span>`); showRequests(); }
+  catch (error) { showError("submit-msg", error); }
+}
+
+// The status changes by itself without reloading the page (SDS 6.1).
+async function showRequests() {
+  if (!eventId) return;
+  try {
+    const list = await api(`/api/requests?event_id=${encodeURIComponent(eventId)}`);
+    show("requests", list.length ? `<table><tr><th>#</th><th>Group</th><th>Status</th><th>Message</th><th>Image</th></tr>` +
+      list.map(q => `<tr><td>${q.request_id}</td><td>${q.grp}</td>
+        <td class="status-${q.status}">${q.status}</td><td>${esc(q.message)}</td>
+        <td>${q.image_file ? `<img class="thumb" style="width:120px" src="/images/${q.image_file}">` : ""}</td></tr>`).join("") +
+      "</table>" : "No requests yet.");
+  } catch (error) { showError("requests", error); }
+}
+
+showEvent(); showRequests(); setInterval(showRequests, 2000);
+</script>
+</main></body></html>

@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<!-- EventsPage (SDS 5.1.3). OWNER: Ali Samadi -->
+<html lang="en"><head><meta charset="utf-8"><title>SIDGS - Events</title>
+<link rel="stylesheet" href="/static/style.css"><script src="/static/common.js"></script>
+<style>
+  .toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 12px; }
+  .toolbar label { min-width: 0; margin-right: 4px; }
+  .confirm { background: #fff4d6; border-left: 4px solid #f0b400; padding: 10px 14px; margin: 12px 0; }
+  .confirm ul { margin: 6px 0 10px; }
+  .confirm button + button { background: #6b7a8c; margin-left: 8px; }
+  .count { color: #555; font-size: 14px; }
+  .empty { color: #555; padding: 8px 0; }
+</style></head>
+<body><main>
+  <h1>Events</h1>
+
+  <div class="card">
+    <h2>Load an event file (CSV)</h2>
+    <input type="file" id="file" accept=".csv"> <button id="load-button" onclick="uploadFile()">Load</button>
+    <div id="confirm"></div>
+    <div id="report"></div>
+  </div>
+
+  <div class="card">
+    <h2>Loaded events</h2>
+    <div class="toolbar">
+      <span><label for="category">Category</label>
+        <select id="category" onchange="showEvents()"><option value="">All categories</option></select></span>
+      <span><label for="search">Search</label>
+        <input id="search" type="search" size="32" placeholder="ID, description or location"
+               oninput="searchChanged()"></span>
+      <button type="button" onclick="clearFilter()">Clear</button>
+      <span class="count" id="count"></span>
+    </div>
+    <div id="events"></div>
+  </div>
+
+<script>
+let pendingFile = null;      // the file that waits for the answer to the duplicate question
+let searchTimer = null;
+
+// ---------------- load a file (FR-1) ----------------
+
+async function sendFile(file, params) {
+  const query = new URLSearchParams();
+  if (params.preview) query.set("preview", "true");
+  (params.replaceIds || []).forEach(id => query.append("replace_ids", id));
+  const form = new FormData(); form.append("file", file);
+  return api(`/api/events/upload?${query}`, {method: "POST", body: form});
+}
+
+async function uploadFile() {
+  const file = document.getElementById("file").files[0];
+  show("confirm", ""); show("report", "");
+  if (!file) { show("report", '<span class="error">Choose a CSV file first.</span>'); return; }
+  try {
+    // First look at what the file would do. Nothing is saved yet.
+    const preview = await sendFile(file, {preview: true});
+    if (preview.duplicates.length) { askToReplace(file, preview.duplicates); return; }
+    await finishUpload(file, []);
+  } catch (error) { showError("report", error); }
+}
+
+// The confirmation question for duplicate IDs (SDS 5.1.4, Table 6.1).
+function askToReplace(file, duplicates) {
+  pendingFile = file;
+  const items = duplicates.map(d => `<li><b>${esc(d.event_id)}</b> - loaded now: ${esc(d.description)}</li>`).join("");
+  show("confirm", `<div class="confirm">
+    <b>${duplicates.length} event ID${duplicates.length > 1 ? "s are" : " is"} already loaded.</b>
+    Replace the loaded event${duplicates.length > 1 ? "s" : ""} with the record${duplicates.length > 1 ? "s" : ""} from the file?
+    <ul>${items}</ul>
+    <button id="replace-yes" data-ids="${esc(duplicates.map(d => d.event_id).join(","))}" onclick="answerReplace(true, this)">${duplicates.length > 1 ? "Replace them" : "Replace it"}</button>
+    <button id="replace-no" onclick="answerReplace(false, this)">Keep the loaded events</button></div>`);
+}
+
+async function answerReplace(replace, button) {
+  const ids = replace ? document.getElementById("replace-yes").dataset.ids.split(",") : [];
+  const file = pendingFile; pendingFile = null;
+  show("confirm", "");
+  try { await finishUpload(file, ids); } catch (error) { showError("report", error); }
+}
+
+async function finishUpload(file, replaceIds) {
+  const report = await sendFile(file, {replaceIds});
+  const rows = report.rejected.map(r =>
+    `<tr><td>${r.position}</td><td>${esc(r.event_id)}</td><td>${esc(r.reason)}</td></tr>`).join("");
+  show("report", `<p class="ok">Accepted: ${report.accepted}</p>` +
+    (report.replaced.length ? `<p class="ok">Replaced: ${report.replaced.map(esc).join(", ")}</p>` : "") +
+    (rows ? `<p class="error">Not loaded: ${report.rejected.length}</p>
+      <table><tr><th>Position</th><th>Event ID</th><th>Reason rejected</th></tr>${rows}</table>` : ""));
+  await refreshCategories();
+  await showEvents();
+}
+
+// ---------------- the event list: filter and search (FR-2) ----------------
+
+async function refreshCategories() {
+  const select = document.getElementById("category");
+  const chosen = select.value;
+  const all = await api("/api/events");
+  const categories = [...new Set(all.map(e => e.category))].sort();
+  select.innerHTML = `<option value="">All categories</option>` +
+    categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+  select.value = categories.includes(chosen) ? chosen : "";
+  select.dataset.total = all.length;
+}
+
+async function showEvents() {
+  const category = document.getElementById("category").value;
+  const search = document.getElementById("search").value;
+  try {
+    const events = await api(`/api/events?${new URLSearchParams({category, search})}`);
+    const total = Number(document.getElementById("category").dataset.total || events.length);
+    document.getElementById("count").textContent = total ? `Showing ${events.length} of ${total} events` : "";
+    if (!events.length) {
+      show("events", `<p class="empty">${total ? "No event matches the filter." : "No events loaded yet."}</p>`);
+      return;
+    }
+    const rows = events.map(e => `<tr><td>${esc(e.event_id)}</td><td>${esc(e.category)}</td>
+      <td>${esc(e.description)}</td><td>${esc(e.location)}</td><td>${esc(e.date)} ${esc(e.time)}</td>
+      <td>${e.context ? "yes" : "-"}</td>
+      <td><button data-id="${esc(e.event_id)}" class="select-event">Select</button></td></tr>`).join("");
+    show("events", `<table><tr><th>ID</th><th>Category</th><th>Description</th>
+      <th>Location</th><th>Date and time</th><th>Context</th><th></th></tr>${rows}</table>`);
+  } catch (error) { showError("events", error); }
+}
+
+function searchChanged() {              // wait until the researcher stops typing
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(showEvents, 250);
+}
+
+function clearFilter() {
+  document.getElementById("category").value = "";
+  document.getElementById("search").value = "";
+  showEvents();
+}
+
+// Select opens the Generate screen for this event (FR-2).
+document.getElementById("events").addEventListener("click", click => {
+  const button = click.target.closest(".select-event");
+  if (button) location.href = `/static/generate.html?event=${encodeURIComponent(button.dataset.id)}`;
+});
+
+refreshCategories().then(showEvents).catch(error => showError("events", error));
+</script>
+</main></body></html>

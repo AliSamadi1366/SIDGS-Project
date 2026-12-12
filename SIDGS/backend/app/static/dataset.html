@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<!-- DatasetPage (SDS 5.3.3). OWNER: Md Mahim -->
+<html lang="en"><head><meta charset="utf-8"><title>SIDGS - Dataset</title>
+<link rel="stylesheet" href="/static/style.css"><script src="/static/common.js"></script></head>
+<body><main>
+  <h1>Dataset</h1>
+  <div class="card">
+    <h2>Filters</h2>
+    Event ID <input id="f-event" size="10"> Category <input id="f-category" size="18">
+    Group <select id="f-group"><option value="">all</option><option>A</option><option>B</option><option>C</option></select>
+    <button onclick="showGallery()">Apply</button>
+  </div>
+  <div class="card"><h2>Gallery</h2><div id="gallery"></div></div>
+  <div class="card"><h2>Details</h2><div id="details">Click an image to see its details.</div></div>
+  <div class="card">
+    <h2>Compare A, B and C of one event</h2>
+    <p class="todo">TODO (Mahim): compare(eventId) - show the Group A, B and C images of one event side by side.</p>
+    <div id="compare"></div>
+  </div>
+<script>
+async function showGallery() {
+  const q = new URLSearchParams({event_id: document.getElementById("f-event").value,
+    category: document.getElementById("f-category").value, group: document.getElementById("f-group").value});
+  try {
+    const records = await api(`/api/records?${q}`);
+    show("gallery", records.length ? `<div class="gallery">` + records.map(r =>
+      `<div><img src="/images/${r.image_file}" onclick="showDetails(${r.record_id})">
+       ${esc(r.event_id)} - Group ${r.grp}</div>`).join("") + "</div>" : "No images match the filters.");
+  } catch (error) { showError("gallery", error); }
+}
+
+async function showDetails(recordId) {
+  try {
+    const r = await api(`/api/records/${recordId}`);
+    // TODO (Mahim): show the fields in a clearer way (prompt, context used, feedback, revision).
+    show("details", `<pre>${esc(JSON.stringify(r, null, 2))}</pre>`);
+  } catch (error) { showError("details", error); }
+}
+showGallery();
+</script>
+</main></body></html>

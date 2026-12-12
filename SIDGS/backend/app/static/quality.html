@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<!-- QualityPage (SDS 5.3.4). OWNER: Ripudaman Singh -->
+<html lang="en"><head><meta charset="utf-8"><title>SIDGS - Quality Check</title>
+<link rel="stylesheet" href="/static/style.css"><script src="/static/common.js"></script></head>
+<body><main>
+  <h1>Quality Check</h1>
+  <div class="card">
+    <button onclick="runCheck()">Run quality check</button>
+    <button onclick="normalizeImages()">Convert all images to one format</button>
+    <div id="result"></div>
+  </div>
+<script>
+async function runCheck() {
+  try {
+    const r = await api("/api/quality/check", {method: "POST"});
+    // TODO (Ripudaman): showReport() - show the report as a clear table.
+    show("result", `<p>Checked: ${r.checked_count}, passed: ${r.passed_count}</p>
+      <ul>${r.problems.map(p => `<li>${esc(p)}</li>`).join("")}</ul>`);
+  } catch (error) { showError("result", error); }
+}
+
+async function normalizeImages() {
+  if (!confirm("Convert all images to PNG 1024x1024?")) return;
+  try { const r = await api("/api/quality/normalize", {method: "POST"});
+        show("result", `<p class="ok">Converted ${r.converted} images.</p>`); }
+  catch (error) { showError("result", error); }
+}
+</script>
+</main></body></html>

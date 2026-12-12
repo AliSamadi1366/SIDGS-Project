@@ -1,0 +1,8 @@
+eventId,category,description,location,date,time
+E-001,vehicle collision,Two cars collided at an intersection,"Main Street and 5th Avenue, Springfield",2026-04-12,08:30
+E-002,rail derailment,A freight train left the tracks near the station,"Central Station, Springfield",2026-06-20,09:00
+E-003,vehicle collision,A truck hit the back of a bus on the highway,Highway 40 near Exit 12,2026-03-04,17:45
+E-004,rail derailment,Passenger train derails on a curve,Station Road crossing,2026-07-12,16:20
+E-005,vehicle collision,A car slid off an icy road into a ditch,County Road 9 near Oak Farm,2026-01-18,07:10
+E-006,rail derailment,Freight cars left the rails at a crossing,Oak Street Crossing,2026-10-01,22:05
+E-007,vehicle collision,A,B,2026-4-5,8:30

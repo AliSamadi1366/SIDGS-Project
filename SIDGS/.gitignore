@@ -1,0 +1,8 @@
+# secrets - never commit
+.env
+# local data (database and images)
+backend/data/
+# Python
+__pycache__/
+.venv/
+.pytest_cache/
